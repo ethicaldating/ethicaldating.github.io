@@ -3,62 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ethical Dating: one person a week</title>
+<title>Ethical Dating</title>
 <meta name="description" content="Dating for people who want a long-term relationship. No photos, no swiping, and at most one introduction a week.">
+<meta name="theme-color" content="#3a051c">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="vendor/bodoni.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="wrap">
-  <a class="name" href="./">Ethical Dating</a>
-  <nav><a href="app.html">Sign in</a></nav>
-</header>
 <main>
-  <section class="hero wrap">
-    <div>
-      <h1>Meet one person a week.</h1>
-      <p>Ethical Dating is for people who want a long-term relationship. There are no photos and no swiping. You talk with an AI about who you are, and it looks for the person who suits you best.</p>
-      <a class="button" id="start" href="app.html">Start the conversation</a>
-      <p id="closed" hidden><strong>Sign-ups aren't open yet.</strong></p>
+  <section class="hero night">
+    <header class="wrap">
+      <a class="name" href="./">Ethical Dating</a>
+      <nav><a href="app.html">Sign in</a></nav>
+    </header>
+    <div class="bloom"><canvas id="hero" aria-hidden="true"></canvas></div>
+    <div class="words wrap">
+      <h1>Meet <em>one person</em> a&nbsp;week.</h1>
+      <p>For people who want a long-term relationship. Tell an AI who you really are, and it looks for the person who suits you best.</p>
+      <a class="button" data-open href="app.html">Start the conversation</a>
+      <span class="closed" data-closed hidden>Sign-ups aren't open yet</span>
     </div>
-    <article class="card intro" aria-label="Example introduction">
-      <p class="meta">An example introduction</p>
-      <h2>Noor, 31</h2>
-      <p>Noor repairs old radios and gives most of them away. She goes quiet when she's upset, and has learned to say "I need an hour" instead of disappearing. Sundays are for a long lunch with whoever turns up.</p>
-      <div class="why">
-        <h3>Why you two</h3>
-        <p>You both want a home that friends drop into, and you both need time before talking through an argument. You plan months ahead and she rarely does, so expect to meet in the middle.</p>
-      </div>
-    </article>
   </section>
 
-  <section class="dark">
-    <div class="wrap">
-      <h2>How it works</h2>
-      <div class="steps">
-        <div><h3>1. Describe yourself honestly</h3><p>The AI asks about your days, your values, how you argue and why your last relationship ended. You read what it wrote about you and approve it first.</p></div>
-        <div><h3>2. Meet one person</h3><p>Introductions go out on Sundays. You're each other's only match, so neither of you is competing with a full inbox.</p></div>
-        <div><h3>3. If it ends, say why</h3><p>Before you can meet someone new, you explain what didn't work. The AI uses that to choose better next time.</p></div>
+  <section class="section wrap split">
+    <div class="portrait"><canvas id="yours" aria-hidden="true"></canvas></div>
+    <div class="grow">
+      <h2>No photos.<br>A flower grown from your words.</h2>
+      <label for="truth">Write something true about yourself</label>
+      <textarea id="truth" maxlength="200" spellcheck="false">I call my grandmother every Sunday, and I still can't whistle.</textarea>
+      <p class="meta">Change a word and the flower changes too. What you type here stays in your browser.</p>
+    </div>
+  </section>
+
+  <section class="tint">
+    <div class="section wrap split">
+      <div>
+        <h2>One introduction, made with care</h2>
+        <ol class="steps">
+          <li><h3>Describe yourself honestly</h3><p>The AI asks about your days, your values, how you argue and why your last relationship ended. You approve what it writes about you.</p></li>
+          <li><h3>Meet on Sunday</h3><p>You're introduced to one person, and you are their only match too. Neither of you is competing with a full inbox.</p></li>
+          <li><h3>If it ends, say why</h3><p>Before you meet someone new, you explain what didn't work. The AI uses that to choose better next time.</p></li>
+        </ol>
       </div>
+      <article class="card example" aria-label="Example introduction">
+        <div class="portrait"><canvas id="noor" aria-hidden="true"></canvas><div><h3>Noor, 31</h3><p>An example introduction</p></div></div>
+        <p>Noor repairs old radios and gives most of them away. When she's upset she goes quiet, and she has learned to say "I need an hour" instead of disappearing.</p>
+        <div class="why"><h3>Why you two</h3><p>You both want a home that friends drop into. You plan months ahead and she rarely does, so expect to meet in the middle.</p></div>
+      </article>
     </div>
   </section>
 
   <section class="section wrap">
     <h2>What to expect</h2>
-    <dl>
-      <dt>Some weeks you won't get a match</dt>
-      <dd>If nobody suits you well enough, we don't introduce anyone. The longer you wait, the more priority you get.</dd>
-      <dt>Everyone has the same limit</dt>
-      <dd>Men, women and nonbinary people all get at most one match a week. Nobody can pay for more.</dd>
-      <dt>Leaving is always allowed</dt>
-      <dd>If someone makes you feel unsafe, you can end the match and report them without explaining yourself.</dd>
-      <dt>The code is public</dt>
-      <dd>You can <a href="https://github.com/ethicaldating/ethicaldating.github.io">read exactly how matches are chosen</a>.</dd>
-    </dl>
+    <div class="facts">
+      <div><h3>Some weeks, no match</h3><p>If nobody suits you well enough, we don't introduce anyone. The longer you wait, the more priority you get.</p></div>
+      <div><h3>The same for everyone</h3><p>Men, women and nonbinary people all get at most one match a week. Nobody can pay for more.</p></div>
+      <div><h3>You can always leave</h3><p>If someone makes you feel unsafe, end the match and report them. You don't have to explain yourself.</p></div>
+      <div><h3>Nothing hidden</h3><p>The code is public, so you can <a href="https://github.com/ethicaldating/ethicaldating.github.io">read exactly how matches are chosen</a>.</p></div>
+    </div>
   </section>
 </main>
-<footer class="wrap"><a href="privacy.html">Privacy</a><a href="https://github.com/ethicaldating/ethicaldating.github.io">Source code</a></footer>
+<div class="end night">
+  <div class="row-of"><canvas id="garden" aria-hidden="true"></canvas></div>
+  <footer class="wrap"><span class="name">Ethical Dating</span><nav><a href="privacy.html">Privacy</a><a href="https://github.com/ethicaldating/ethicaldating.github.io">Source code</a></nav></footer>
+</div>
 <script src="config.js"></script>
+<script src="flower.js"></script>
 <script src="landing.js"></script>
 </body>
 </html>

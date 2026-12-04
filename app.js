@@ -156,6 +156,13 @@ function details() {
   }
 }
 
+// Where other apps show a photo: the flower grown from someone's introduction.
+function portrait(text, name, detail) {
+  const canvas = h("canvas", { "aria-hidden": "true" });
+  window.growFlowers(canvas, [{ text, x: .5, y: .46, size: 1.02 }]);
+  return h("div", { className: "portrait" }, canvas, name && h("div", {}, h("h1", {}, name), detail && h("p", {}, detail)));
+}
+
 const bubbles = (list) => list.map((m) => h("div", { className: m.mine ? "mine" : "" }, m.body));
 
 function composer(label, placeholder, send) {
@@ -209,10 +216,16 @@ function interviewScreen() {
   form.scrollIntoView({ block: "end" });
 }
 
+const myCard = () => h("section", { className: "card" },
+  portrait(state.portrait.shared),
+  h("h2", {}, "What your match will see"),
+  h("p", { className: "prose" }, state.portrait.shared),
+  h("p", { className: "meta" }, "The flower is grown from these words, so it changes if they do."));
+
 function review() {
   view.replaceChildren(
     h("h1", {}, "Is this you?"),
-    h("section", { className: "card" }, h("h2", {}, "What your match will read"), h("p", { className: "prose" }, state.portrait.shared)),
+    myCard(),
     h("section", { className: "card" }, h("h2", {}, "Only for you and the AI"), h("p", { className: "prose" }, state.portrait.private)),
     h("div", { className: "row" }, button("Yes, find my match", async () => { await api("approve_portrait"); await refresh(true); })),
     composer("Something wrong or missing?", "Say what to change", async (text) => {
@@ -231,14 +244,14 @@ function waitingScreen() {
     state.profile.paused
       ? h("p", {}, "Resume from Your details whenever you're ready.")
       : h("p", {}, `The next introductions go out on ${when}. If nobody suits you well enough, you'll wait another week and get more priority.`),
-    h("section", { className: "card" }, h("h2", {}, "What your match will read"), h("p", { className: "prose" }, state.portrait.shared)));
+    myCard());
 }
 
 function matchScreen() {
   const m = state.match;
   view.replaceChildren(
     h("section", { className: "card intro" },
-      h("h1", {}, `${m.first_name}, ${m.age}`), h("p", { className: "meta" }, m.city),
+      portrait(m.about, `${m.first_name}, ${m.age}`, m.city),
       h("p", { className: "prose" }, m.about),
       m.why && h("div", { className: "why" }, h("h3", {}, "Why you two"), h("p", {}, m.why)),
       m.opener && h("div", { className: "why" }, h("h3", {}, "A question to start with"), h("p", {}, m.opener))),
