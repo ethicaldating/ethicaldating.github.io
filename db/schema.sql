@@ -36,37 +36,18 @@ create table public.profiles (
   lon         float8 not null check (lon between -180 and 180),
   max_km      int not null check (max_km between 5 and 20100),
   children    text not null check (children in ('want', 'dont_want', 'open')),
-  -- interviewing -> review (portrait written) -> ready (portrait approved)
-  status      text not null default 'interviewing' check (status in ('interviewing', 'review', 'ready')),
-  can_finish  boolean not null default false,
+  about       jsonb not null default '{}', -- avatar, interests, answers and test results (see quiz.js)
   paused      boolean not null default false,
   held        boolean not null default false, -- kept out of matching until an operator reviews a report
-  ready_since timestamptz,
+  ready_since timestamptz, -- when every part of the profile was first complete
   consented_at timestamptz not null default now()
-);
-
-create table public.interview_messages (
-  id         bigint generated always as identity primary key,
-  user_id    uuid not null references public.profiles on delete cascade,
-  role       text not null check (role in ('user', 'assistant')),
-  content    text not null check (char_length(content) between 1 and 8000),
-  created_at timestamptz not null default now()
-);
-create index on public.interview_messages (user_id, id);
-
-create table public.portraits (
-  user_id uuid primary key references public.profiles on delete cascade,
-  shared  text not null,  -- the only part a match ever sees
-  private text not null,  -- used to judge compatibility; visible to its owner
-  traits  jsonb not null
 );
 
 create table public.matches (
   id         uuid primary key default gen_random_uuid(),
   user_a     uuid not null references public.profiles on delete cascade,
   user_b     uuid not null references public.profiles on delete cascade,
-  why        text,
-  opener     text,
+  fit        jsonb not null, -- how well their test results fit
   created_at timestamptz not null default now(),
   ended_at   timestamptz,
   check (user_a < user_b),
@@ -86,6 +67,7 @@ create index on public.messages (match_id, id);
 create table public.reflections (
   match_id   uuid not null references public.matches on delete cascade,
   user_id    uuid not null references public.profiles on delete cascade,
+  kind       text,          -- a key of ENDINGS in quiz.js
   reason     text not null check (char_length(reason) <= 4000),
   created_at timestamptz not null default now(),
   primary key (match_id, user_id)
@@ -100,15 +82,6 @@ create table public.reports (
   resolved       boolean not null default false,
   created_at     timestamptz not null default now()
 );
-
--- Compatibility scores already worked out, so a matching run can resume.
-create table public.pair_scores (
-  user_a uuid not null references public.profiles on delete cascade,
-  user_b uuid not null references public.profiles on delete cascade,
-  score  int not null,
-  primary key (user_a, user_b)
-);
-
 
 create function public.age_years(birthdate date) returns int
 language sql stable as
@@ -127,8 +100,7 @@ select p.*, public.age_years(p.birthdate) as age,
        coalesce((select max(m.created_at) from public.matches m
                  where p.user_id in (m.user_a, m.user_b)), p.ready_since) as waiting_since
 from public.profiles p
-join public.portraits t using (user_id)
-where p.status = 'ready' and not p.paused and not p.held
+where p.ready_since is not null and not p.paused and not p.held
   and not exists (
     select 1 from public.matches m
     where p.user_id in (m.user_a, m.user_b)
@@ -140,10 +112,9 @@ where p.status = 'ready' and not p.paused and not p.held
 -- Pairs that satisfy both people's hard requirements.
 create function public.candidate_pairs() returns jsonb
 language sql stable as $$
-  select coalesce(jsonb_agg(jsonb_build_object('a', a.user_id, 'b', b.user_id, 'score', s.score)), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('a', a.user_id, 'b', b.user_id)), '[]')
   from public.eligible a
   join public.eligible b on a.user_id < b.user_id
-  left join public.pair_scores s on s.user_a = a.user_id and s.user_b = b.user_id
   where a.gender = any (b.seeking) and b.gender = any (a.seeking)
     and a.age between b.age_min and b.age_max
     and b.age between a.age_min and a.age_max
@@ -156,13 +127,13 @@ language sql stable as $$
       where (r.reporter = a.user_id and u.id = b.user_id) or (r.reporter = b.user_id and u.id = a.user_id))
 $$;
 
-create function public.make_match(a uuid, b uuid, p_why text, p_opener text) returns boolean
+create function public.make_match(a uuid, b uuid, p_fit jsonb) returns boolean
 language plpgsql as $$
 begin
   perform pg_advisory_xact_lock(7001); -- two runs can't both match the same person
   if (select count(*) from public.eligible where user_id in (a, b)) <> 2 then return false; end if;
-  insert into public.matches (user_a, user_b, why, opener)
-  values (least(a, b), greatest(a, b), p_why, p_opener);
+  insert into public.matches (user_a, user_b, fit)
+  values (least(a, b), greatest(a, b), p_fit);
   return true;
 end $$;
 
@@ -198,12 +169,6 @@ begin
                   where u.id = me and not r.resolved));
 end $$;
 
-create function public.approve_portrait(p_me uuid) returns void
-language sql as $$
-  update public.profiles set status = 'ready', ready_since = coalesce(ready_since, now())
-  where user_id = p_me and status = 'review'
-$$;
-
 create function public.set_paused(p_me uuid, p_paused boolean) returns void
 language sql as
 $$ update public.profiles set paused = p_paused where user_id = p_me $$;
@@ -218,7 +183,7 @@ begin
 end $$;
 
 -- Ends the match if it is still open, and records why it didn't work for you.
-create function public.reflect(p_me uuid, p_match uuid, p_reason text, p_unsafe boolean) returns void
+create function public.reflect(p_me uuid, p_match uuid, p_kind text, p_reason text, p_unsafe boolean) returns void
 language plpgsql as $$
 declare
   me uuid := p_me;
@@ -233,17 +198,13 @@ begin
   other := case when m.user_a = me then m.user_b else m.user_a end;
 
   update public.matches set ended_at = coalesce(ended_at, now()) where id = m.id;
-  insert into public.reflections (match_id, user_id, reason) values (m.id, me, trim(p_reason));
+  insert into public.reflections (match_id, user_id, kind, reason) values (m.id, p_me, p_kind, trim(p_reason));
 
   if p_unsafe then
     -- Nobody has to explain themselves to leave someone who scared them.
     insert into public.reports (reporter, reported_email, details)
     select me, email, trim(p_reason) from public.users where id = other;
     update public.profiles set held = true where user_id = other;
-  else
-    insert into public.interview_messages (user_id, role, content)
-    values (me, 'user', 'My last match here ended. Why it didn''t work: ' || trim(p_reason));
-    update public.profiles set status = 'interviewing', can_finish = false where user_id = me;
   end if;
 end $$;
 
@@ -252,20 +213,16 @@ create function public.my_state(p_me uuid) returns jsonb
 language sql stable as $$
   select jsonb_build_object(
     'profile', to_jsonb(p) - 'held' - 'user_id',
-    'portrait', (select jsonb_build_object('shared', t.shared, 'private', t.private)
-                 from public.portraits t where t.user_id = p.user_id),
-    'interview', (select coalesce(jsonb_agg(jsonb_build_object('role', i.role, 'content', i.content) order by i.id), '[]')
-                  from public.interview_messages i where i.user_id = p.user_id),
+    'age', public.age_years(p.birthdate),
     'match', (
       select jsonb_build_object(
-        'id', m.id, 'ended', m.ended_at is not null, 'why', m.why, 'opener', m.opener,
+        'id', m.id, 'ended', m.ended_at is not null, 'fit', m.fit,
         'first_name', o.first_name, 'age', public.age_years(o.birthdate), 'city', o.city,
-        'about', t.shared,
+        'about', jsonb_build_object('avatar', o.about -> 'avatar', 'interests', o.about -> 'interests', 'answers', o.about -> 'answers'),
         'messages', (select coalesce(jsonb_agg(jsonb_build_object('mine', x.sender = p.user_id, 'body', x.body, 'at', x.created_at) order by x.id), '[]')
                      from (select * from public.messages where match_id = m.id order by id desc limit 300) x))
       from public.matches m
       join public.profiles o on o.user_id = case when m.user_a = p.user_id then m.user_b else m.user_a end
-      join public.portraits t on t.user_id = o.user_id
       where p.user_id in (m.user_a, m.user_b)
         and not exists (select 1 from public.reflections r where r.match_id = m.id and r.user_id = p.user_id)
       order by m.created_at desc limit 1))

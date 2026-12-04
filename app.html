@@ -2,27 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https: http://127.0.0.1:*; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffce2e">
 <title>Ethical Dating</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
-<body class="inside">
-<header class="wrap">
-  <a class="name" href="./">Ethical Dating</a>
-  <nav id="menu" hidden>
-    <button class="link" id="edit">Your details</button>
-    <button class="link" id="signout">Sign out</button>
-  </nav>
-</header>
-<main class="app">
+<body class="app">
+<div class="device">
+  <header id="bar"></header>
   <p id="error" role="alert" hidden></p>
-  <div id="view" class="stack"><p>Loading…</p></div>
-</main>
+  <main id="view"></main>
+  <nav id="tabs" hidden></nav>
+</div>
 <script src="config.js"></script>
-<script src="flower.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

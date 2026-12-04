@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fit, scores } from "../quiz.js";
 import { chooseCouples, MIN_SCORE, shortlist } from "../lib/pairing.js";
 
 const none = new Map();
@@ -38,9 +39,19 @@ test("waiting longer breaks near-ties", () => {
   assert.deepEqual(chooseCouples(pairs, new Map([["waiting", 4]])).flat().sort(), ["waiting", "x"]);
 });
 
-test("the shortlist keeps each person's closest candidates", () => {
-  const traits = new Map([["me", { t: 1 }]]);
-  const pairs = [];
-  for (let i = 0; i < 20; i++) { traits.set(`c${i}`, { t: 1 + i }); pairs.push({ a: "me", b: `c${i}` }); }
-  assert.ok(shortlist(pairs, traits).some((p) => p.b === "c0"));
+test("the shortlist keeps each person's best fits", () => {
+  const pairs = Array.from({ length: 20 }, (_, i) => ({ a: "me", b: `c${i}`, fit: { total: i } }));
+  pairs.push({ a: "other", b: "c19", fit: { total: 1 } });
+  assert.ok(shortlist(pairs).some((p) => p.b === "c19" && p.a === "me"));
+  assert.ok(shortlist(pairs).some((p) => p.a === "other"), "nobody is dropped for being a weaker fit elsewhere");
+});
+
+test("test scores and fit", () => {
+  const calm = { personality: Array(20).fill(3), closeness: [1, 1, 1, 1, 1, 1, 5, 5], life: Array(10).fill(3) };
+  assert.deepEqual(scores("closeness", calm.closeness), { reassurance: 0, space: 0 });
+  assert.equal(fit(calm, calm).total, 100);
+  const anxious = { ...calm, closeness: [5, 1, 5, 1, 5, 1, 1, 5] }, distant = { ...calm, closeness: [1, 5, 1, 5, 1, 5, 5, 1] };
+  assert.equal(fit(anxious, distant).closeness, 0);
+  assert.equal(fit(anxious, calm).closeness, 100);
+  assert.deepEqual(fit(anxious, distant), fit(distant, anxious));
 });

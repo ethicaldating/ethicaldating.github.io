@@ -1,6 +1,6 @@
 import { sendCode, verifyCode, whoIs } from "../lib/auth.js";
 import { sql, UserError } from "../lib/common.js";
-import { interview } from "../lib/interview.js";
+import { ENDINGS, PARTS } from "../quiz.js";
 
 const headers = {
   "Access-Control-Allow-Origin": "*", // safe: sign-in uses a token the page sends, not cookies
@@ -10,13 +10,23 @@ const headers = {
 };
 
 const actions = {
-  state: async (me) => (await sql("select my_state($1) as state", me.id))[0].state,
+  state: async (me) => {
+    const [{ state }] = await sql("select my_state($1) as state", me.id);
+    return state && { ...state, matching: !!process.env.GEMINI_API_KEY };
+  },
   save_profile: (me, b) => sql("select save_profile($1, $2)", me.id, b.profile),
-  approve_portrait: (me) => sql("select approve_portrait($1)", me.id),
+  save_part: (me, { part, value }) => {
+    if (!Object.hasOwn(PARTS, part) || !PARTS[part](value)) throw new UserError("Some of those answers are missing or too long.");
+    return sql(`update profiles set about = about || $2::jsonb,
+      ready_since = coalesce(ready_since, case when (about || $2::jsonb) ?& $3::text[] then now() end) where user_id = $1`,
+      me.id, JSON.stringify({ [part]: value }), Object.keys(PARTS));
+  },
   set_paused: (me, b) => sql("select set_paused($1, $2)", me.id, b.paused === true),
   send_message: (me, b) => sql("select send_message($1, $2)", me.id, b.text),
-  reflect: (me, b) => sql("select reflect($1, $2, $3, $4)", me.id, b.match, b.reason ?? "", b.unsafe === true),
-  interview: (me, b) => interview(me.id, b),
+  reflect: (me, b) => {
+    if (b.unsafe !== true && !Object.hasOwn(ENDINGS, b.kind)) throw new UserError("Choose the main reason.");
+    return sql("select reflect($1, $2, $3, $4, $5)", me.id, b.match, b.unsafe === true ? null : b.kind, b.reason ?? "", b.unsafe === true);
+  },
   sign_out: (me) => me.signOut(),
   delete_account: (me) => sql("delete from users where id = $1", me.id),
 };

@@ -35,16 +35,16 @@ async function join(first_name, gender, seeking, extra = {}) {
   const { token } = await call("verify_code", { email: email.toUpperCase(), code });
   await assert.rejects(call("verify_code", { email, code }), /wrong or has expired/, "a code works once");
   const me = { token, do: (action, body) => call(action, body, token), state: () => call("state", {}, token) };
-  me.interview = (body) => me.do("interview", body);
   me.id = (await db.query("select id from users where email = $1", [email])).rows[0].id;
   await me.do("save_profile", { profile: { first_name, gender, seeking, birthdate: "1994-05-01", age_min: 25, age_max: 45, city: "Utrecht", lat: 52.09, lon: 5.12, max_km: 50, children: "open", consent: true, ...extra } });
   return me;
 }
-async function finishInterview(me) {
-  while (!(await me.state()).profile.can_finish) await me.interview({ message: "I like quiet mornings and honest people." });
-  await me.interview({ finish: true });
-  assert.equal((await me.state()).profile.status, "review");
-  await me.do("approve_portrait");
+async function complete(me, life = 3) {
+  const about = {
+    avatar: Array(10).fill(0), interests: ["Cooking", "Dogs", "Films"], answers: Array(3).fill("SECRET words about my life"),
+    past: { reason: "future", text: "SECRET" }, personality: Array(20).fill(3), closeness: Array(8).fill(2), life: Array(10).fill(life),
+  };
+  for (const [part, value] of Object.entries(about)) await me.do("save_part", { part, value });
 }
 
 await db.query("truncate users, login_codes, reports cascade");
@@ -65,21 +65,22 @@ const ben = await join("Ben", "man", ["woman"]);
 const cal = await join("Cal", "man", ["woman"]);
 const nope = await join("Nope", "woman", ["man"]);
 const far = await join("Far", "woman", ["man"], { lat: 40.7, lon: -74 });
-await ana.interview({});
-assert.match((await ana.state()).interview[0].content, /Hi Ana/);
-await assert.rejects(ana.interview({ finish: true }), /talk a little more/);
-for (const p of [ana, ben, nope, far]) await finishInterview(p);
+await assert.rejects(ana.do("save_part", { part: "life", value: [9] }), /missing or too long/);
+await assert.rejects(ana.do("save_part", { part: "held", value: false }), /missing or too long/);
+for (const p of [ana, ben, far]) await complete(p);
+await complete(nope, 1);
 
 // Nothing works without signing in, and only the schedule can run matching
-for (const action of ["state", "interview", "reflect", "delete_account"]) await assert.rejects(call(action), /401/);
+for (const action of ["state", "save_part", "reflect", "delete_account"]) await assert.rejects(call(action), /401/);
 assert.equal((await match("wrong")).status, 403);
 
 // One match, for both people, and only where it fits
 assert.equal((await runMatching()).matched, 1);
 const a1 = (await ana.state()).match;
 assert.equal(a1.first_name, "Ben");
-assert.equal(a1.why, "You both keep promises.");
-assert.ok(!JSON.stringify(a1).includes("PRIVATE"));
+assert.equal(a1.fit.total, 96);
+assert.deepEqual(Object.keys(a1.about).sort(), ["answers", "avatar", "interests"], "test answers and past stay private");
+assert.ok(await emailedCode("ben@example.com"), "both are told by email");
 assert.equal((await ben.state()).match.first_name, "Ana");
 assert.equal((await nope.state()).match, null);
 assert.equal((await far.state()).match, null);
@@ -88,15 +89,13 @@ assert.deepEqual((await ben.state()).match.messages.map((m) => [m.mine, m.body])
 await assert.rejects(nope.do("send_message", { text: "Hi" }), /ended/);
 
 // Ending a match takes a reason, from each person, before the next one
-await finishInterview(cal);
-await assert.rejects(ana.do("reflect", { match: a1.id, reason: "meh", unsafe: false }), /little more/);
-await assert.rejects(nope.do("reflect", { match: a1.id, reason: "x".repeat(50), unsafe: false }), /No such match/);
-await ana.do("reflect", { match: a1.id, reason: "We wanted different things and I avoided saying so for days.", unsafe: false });
-assert.equal((await ana.state()).profile.status, "interviewing");
+await complete(cal);
+await assert.rejects(ana.do("reflect", { match: a1.id, kind: "future", reason: "meh", unsafe: false }), /little more/);
+await assert.rejects(nope.do("reflect", { match: a1.id, kind: "future", reason: "x".repeat(50), unsafe: false }), /No such match/);
+await ana.do("reflect", { match: a1.id, kind: "future", reason: "We wanted different things and I avoided saying so for days.", unsafe: false });
+assert.equal((await ana.state()).match, null);
 assert.equal((await ben.state()).match.ended, true);
 await assert.rejects(ben.do("send_message", { text: "Wait" }), /ended/);
-await ana.interview({});
-await finishInterview(ana);
 assert.equal((await runMatching()).matched, 0, "no second match in the same week");
 await db.query("update matches set created_at = now() - interval '7 days'");
 assert.equal((await runMatching()).matched, 1);
@@ -105,17 +104,11 @@ assert.equal(a2.first_name, "Cal");
 
 // Leaving an unsafe match needs no explanation, and the report survives a new account
 await ana.do("reflect", { match: a2.id, reason: "", unsafe: true });
-assert.equal((await ana.state()).profile.status, "ready");
 const held = async (id) => (await db.query("select held from profiles where user_id = $1", [id])).rows[0].held;
 assert.equal(await held(cal.id), true);
 assert.ok(!("held" in (await cal.state()).profile));
 await cal.do("delete_account");
 assert.equal(await held((await join("Cal", "man", ["woman"])).id), true);
-
-// Someone who says they are under 18 is kept out
-const dee = await join("Dee", "woman", ["man"]);
-await dee.interview({ message: "I am 16" });
-assert.equal(await held(dee.id), true);
 
 console.log("Everything works.");
 await db.end();
