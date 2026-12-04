@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": { "api/*.js": { "maxDuration": 300 } },
+  "redirects": [{ "source": "/((?!api/).*)", "destination": "https://ethicaldating.github.io/$1", "permanent": false }],
+  "crons": [
+    { "path": "/api/match", "schedule": "0 17 * * 0" },
+    { "path": "/api/match", "schedule": "0 18 * * 0" },
+    { "path": "/api/match", "schedule": "0 19 * * 0" }
+  ]
+}
